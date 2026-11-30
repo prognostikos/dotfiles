@@ -28,9 +28,9 @@ If vm_name is not given, boxd picks a name. Extra arguments pass
 through to "boxd machine new", for example:
   provision-boxd-vm mybox --snapshot base-tools --vcpu 2 --memory 8G
 
---isolated is refused: an isolated machine gets no integrations, no
-git/gh credentials and no agent logins, and every machine created from
-its snapshot is isolated too.
+Note that --isolated machines get no integrations, git/gh credentials
+or agent logins, every machine created from their snapshot is isolated
+too, and only the laptop CLI can reach them (not boxd on another machine).
 
 The 1Password service account token comes from the boxd env secret
 OP_SERVICE_ACCOUNT_TOKEN, which boxd injects into every private machine:
@@ -62,10 +62,6 @@ while [ "$#" -gt 0 ]; do
     --snapshot=*)
       snapshot_name="${1#--snapshot=}"
       shift
-      ;;
-    --isolated | --isolated=*)
-      echo "error: --isolated machines get no integrations, credentials or agent logins (see --help)" >&2
-      exit 1
       ;;
     *)
       new_args+=("$1")
