@@ -69,6 +69,7 @@ bind("shift+5", "pane.split", { direction = "right" }) -- %
 bind("shift+'", "pane.split", { direction = "down" })  -- "
 bind("x", "pane.close")
 bind("z", "pane.zoom")
+bind("=", "pane.balance")                 -- like tmux `select-layout -E`
 bind("o", "pane.focus_next")
 bind("shift+1", "pane.move_to_new_tab")   -- !
 bind("]", "pane.paste")
