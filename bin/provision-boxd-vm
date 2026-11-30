@@ -1,0 +1,150 @@
+#!/bin/bash
+
+# Provision a new boxd machine and customize it with these dotfiles.
+# Works with the boxd CLI on a laptop and with the in-VM boxd CLI on
+# another boxd machine.
+
+set -euo pipefail
+
+usage() {
+  cat <<USAGE
+Usage: provision-boxd-vm [vm_name] [--snapshot NAME] [boxd machine new options...]
+
+Create a new boxd machine, then run the setup script on it:
+  1. Clones the dotfiles repository to ~/.dotfiles
+  2. Removes the image's nvm, so the NodeSource node is the only node
+  3. Runs bin/provision-ubuntu-vm from the clone (packages and tools)
+  4. Changes the login shell to zsh
+  5. Runs the dotfiles setup script
+  6. Writes ~/.localrc with boxd-specific env vars
+
+The setup output is shown and also saved to ~/provision.log on the machine.
+
+With --snapshot NAME, the provisioned machine is then saved as the
+snapshot NAME (a new version if it exists), so later machines can start
+from it: boxd machine new --from-snapshot NAME
+
+If vm_name is not given, boxd picks a name. Extra arguments pass
+through to "boxd machine new", for example:
+  provision-boxd-vm mybox --snapshot base-tools --vcpu 2 --memory 8G
+
+--isolated is refused: an isolated machine gets no integrations, no
+git/gh credentials and no agent logins, and every machine created from
+its snapshot is isolated too.
+
+The 1Password service account token comes from the boxd env secret
+OP_SERVICE_ACCOUNT_TOKEN, which boxd injects into every private machine:
+  boxd env set OP_SERVICE_ACCOUNT_TOKEN "\$(op read op://...)" --secret
+USAGE
+}
+
+if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+  usage
+  exit 0
+fi
+
+# The first argument is the VM name unless it looks like a flag;
+# --snapshot is ours, everything else passes through to "boxd machine new".
+vm_name=""
+if [ "$#" -gt 0 ] && [ "${1#-}" = "$1" ]; then
+  vm_name="$1"
+  shift
+fi
+
+snapshot_name=""
+new_args=(machine new --json)
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --snapshot)
+      snapshot_name="${2:?--snapshot needs a name}"
+      shift 2
+      ;;
+    --snapshot=*)
+      snapshot_name="${1#--snapshot=}"
+      shift
+      ;;
+    --isolated | --isolated=*)
+      echo "error: --isolated machines get no integrations, credentials or agent logins (see --help)" >&2
+      exit 1
+      ;;
+    *)
+      new_args+=("$1")
+      shift
+      ;;
+  esac
+done
+if [ -n "$vm_name" ]; then
+  new_args+=("$vm_name")
+fi
+
+# The setup script runs as the machine's user (boxd, passwordless sudo).
+# The heavy lifting lives in bin/provision-ubuntu-vm in the dotfiles, so
+# the machine runs whatever is on GitHub master - push before provisioning.
+setup_script() {
+  cat <<'SETUP'
+set -euo pipefail
+cd "$HOME"
+
+exec > >(tee "$HOME/provision.log") 2>&1
+
+if [ ! -d "$HOME/.dotfiles" ]; then
+  git clone --recursive https://github.com/prognostikos/dotfiles.git "$HOME/.dotfiles"
+fi
+
+# The boxd image ships nvm and links its node, npm, npx and corepack into
+# /usr/local/bin, ahead of the NodeSource node that provision-ubuntu-vm
+# installs; "sudo npm install -g" would then install into ~/.nvm, off PATH.
+# Nothing boxd ships needs it, so remove nvm and keep one node.
+for bin in node npm npx corepack; do
+  link="/usr/local/bin/$bin"
+  if [ -L "$link" ] && [[ "$(readlink "$link")" == "$HOME/.nvm/"* ]]; then
+    sudo rm "$link"
+  fi
+done
+rm -rf "$HOME/.nvm"
+
+"$HOME/.dotfiles/bin/provision-ubuntu-vm"
+
+sudo chsh -s "$(command -v zsh)" "$(id -un)"
+
+cd "$HOME/.dotfiles"
+./script/setup
+
+# env vars for boxd machines only; sourced by both zshrc and bashrc
+# contents must be compatible with both zsh and macOS bash
+cat > "$HOME/.localrc" <<'LOCALRC'
+export TZ=Europe/Copenhagen
+LOCALRC
+
+# mirror the devcontainer setup for host/container worktree path compat
+if [ ! -e /workspaces ]; then
+  sudo ln -s "$HOME" /workspaces
+fi
+
+echo "✓ boxd provisioning complete: $(hostname)"
+SETUP
+}
+
+vm_json=$(boxd "${new_args[@]}")
+vm_name=$(printf '%s\n' "$vm_json" | jq -r '.name // empty')
+if [ -z "$vm_name" ]; then
+  echo "error: no machine name in the boxd response:" >&2
+  printf '%s\n' "$vm_json" >&2
+  exit 1
+fi
+echo "Created $vm_name; provisioning..."
+
+# Send the script base64-encoded in the command rather than on stdin: the
+# exec stream can drop the tail of piped stdin, and base64 survives any
+# remote shell's quoting. Run it from a file with stdin closed so nothing
+# in it (apt, nvim, sudo) can read the script as input.
+script_b64=$(setup_script | base64 | tr -d '\n')
+boxd machine exec "$vm_name" --timeout 3600 -- \
+  "f=\$(mktemp) && echo $script_b64 | base64 -d > \"\$f\" && bash \"\$f\" < /dev/null; rc=\$?; rm -f \"\$f\"; exit \$rc"
+
+if [ -n "$snapshot_name" ]; then
+  echo "Saving $vm_name as snapshot $snapshot_name..."
+  boxd snapshots save "$snapshot_name" --vm "$vm_name"
+fi
+
+echo "Done: ssh $vm_name.boxd"
