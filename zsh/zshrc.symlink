@@ -1,5 +1,8 @@
 ### ENV
 
+# Load boxd env vars and secrets (zsh doesn't read /etc/profile.d)
+[[ -r /etc/profile.d/boxd-env.sh ]] && emulate sh -c 'source /etc/profile.d/boxd-env.sh'
+
 ### uncomment this and the last line for profiling
 #zmodload zsh/zprof
 
