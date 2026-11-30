@@ -23,6 +23,8 @@ The setup output is shown and also saved to ~/provision.log on the machine.
 With --snapshot NAME, the provisioned machine is then saved as the
 snapshot NAME (a new version if it exists), so later machines can start
 from it: boxd machine new --from-snapshot NAME
+The machine is deleted once the snapshot is saved; if provisioning or
+the snapshot fails, it is kept for debugging.
 
 If vm_name is not given, boxd picks a name. Extra arguments pass
 through to "boxd machine new", for example:
@@ -129,6 +131,9 @@ if [ -z "$vm_name" ]; then
   exit 1
 fi
 echo "Created $vm_name; provisioning..."
+if [ -n "$snapshot_name" ]; then
+  echo "warning: $vm_name will be deleted automatically after it is saved as snapshot $snapshot_name" >&2
+fi
 
 # Send the script base64-encoded in the command rather than on stdin: the
 # exec stream can drop the tail of piped stdin, and base64 survives any
@@ -141,6 +146,33 @@ boxd machine exec "$vm_name" --timeout 3600 -- \
 if [ -n "$snapshot_name" ]; then
   echo "Saving $vm_name as snapshot $snapshot_name..."
   boxd snapshots save "$snapshot_name" --vm "$vm_name"
-fi
 
-echo "Done: ssh $vm_name.boxd"
+  # The save returns while the new version is still "saving"; wait for it
+  # to be ready before deleting the machine. On failure or timeout, exit
+  # and leave the machine up for debugging.
+  version=$(boxd snapshots versions "$snapshot_name" --json | jq -r '[.versions[].version] | max')
+  echo "Waiting for $snapshot_name v$version to be ready..."
+  status=""
+  for _ in $(seq 1 180); do
+    status=$(boxd snapshots versions "$snapshot_name" --json |
+      jq -r --argjson v "$version" '.versions[] | select(.version == $v) | .status') || status=""
+    case "$status" in
+      ready) break ;;
+      saving | pending | "") sleep 10 ;;
+      *)
+        echo "error: snapshot $snapshot_name v$version is $status; keeping $vm_name" >&2
+        exit 1
+        ;;
+    esac
+  done
+  if [ "$status" != ready ]; then
+    echo "error: snapshot $snapshot_name v$version not ready after 30 minutes; keeping $vm_name" >&2
+    exit 1
+  fi
+
+  echo "Deleting $vm_name..."
+  boxd machine remove "$vm_name" -y
+  echo "Done: boxd machine new --from-snapshot $snapshot_name"
+else
+  echo "Done: ssh $vm_name.boxd"
+fi
