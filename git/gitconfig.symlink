@@ -106,8 +106,8 @@
 [includeIf "gitdir:/workspaces/"]
 	path = ~/.gitconfig-no-sign
 	path = ~/.gitconfig-https
-[includeIf "gitdir:/home/exedev/"]
-	path = ~/.gitconfig-exe-dot-dev
+[includeIf "gitdir:/home/boxd/"]
 	path = ~/.gitconfig-no-sign
+	path = ~/.gitconfig-https
 [credential "https://git.heroku.com"]
 	helper = !heroku git:credentials
