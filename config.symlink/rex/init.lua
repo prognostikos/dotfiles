@@ -84,29 +84,5 @@ for i = 0, 9 do
   bind(tostring(i), "client.tab.goto", { index = i })
 end
 
--- Capture the source pane in a floating, read-only Neovim copy window.
-rex.action{
-  name = "copy_mode",
-  title = "Copy Mode",
-  run = function(ctx)
-    assert(ctx.block_id, "Copy mode needs a terminal pane")
-    local info, err = rex.session.describe_block{ block_id = ctx.block_id }
-    assert(info, err)
-    local result, create_err = rex.session.new_layer{
-      window_id = info.block.window_id,
-      bounds = { 0.03, 0.03, 0.94, 0.94 },
-      focus = true,
-      layout = rex.layout.block{
-        flavor = "com.superlogical.terminal.shell",
-        options = {
-          command = { "/bin/bash", os.getenv("HOME") .. "/.dotfiles/config.symlink/rex/copy-mode.sh",
-            ctx.session_id, ctx.block_id },
-          shell = "none",
-        },
-      },
-    }
-    assert(result, create_err)
-    return result
-  end,
-}
-bind("ctrl+c", "copy_mode")
+-- built-in copy mode: vim motions, v/V/ctrl+v select, y copies, q/esc exits
+bind("ctrl+c", "pane.copy_mode.enter")
