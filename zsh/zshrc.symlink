@@ -221,5 +221,5 @@ if [ -n "${ZSH_VERSION:-}" ]; then
 fi
 # <<< boxd completions <<<
 
-[[ ! -f "$ZSH/zsh/powerlevel10k.zsh-theme" ]] || source "$ZSH/zsh/powerlevel10k.zsh-theme"
+[[ ! -f "$ZSH/zsh/powerlevel10k/powerlevel10k.zsh-theme" ]] || source "$ZSH/zsh/powerlevel10k/powerlevel10k.zsh-theme"
 [[ ! -f "$ZSH/zsh/p10k.zsh" ]] || source "$ZSH/zsh/p10k.zsh"
