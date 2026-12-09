@@ -213,7 +213,11 @@ fi
 # Managed by `boxd completions --install`; do not edit between markers.
 if [ -n "${ZSH_VERSION:-}" ]; then
   whence compdef >/dev/null || { autoload -Uz compinit && compinit; }
-  command -v boxd >/dev/null && source <(boxd completions zsh)
+  # the boxd binary on boxd VMs has no `completions` subcommand; skip if it fails
+  if command -v boxd >/dev/null && _boxd_comp=$(boxd completions zsh 2>/dev/null); then
+    eval "$_boxd_comp"
+  fi
+  unset _boxd_comp
 fi
 # <<< boxd completions <<<
 source /opt/homebrew/share/powerlevel10k/powerlevel10k.zsh-theme
