@@ -220,10 +220,6 @@ if [ -n "${ZSH_VERSION:-}" ]; then
   unset _boxd_comp
 fi
 # <<< boxd completions <<<
-source /opt/homebrew/share/powerlevel10k/powerlevel10k.zsh-theme
 
-# To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
+[[ ! -f "$ZSH/zsh/powerlevel10k.zsh-theme" ]] || source "$ZSH/zsh/powerlevel10k.zsh-theme"
 [[ ! -f "$ZSH/zsh/p10k.zsh" ]] || source "$ZSH/zsh/p10k.zsh"
-
-# To customize prompt, run `p10k configure` or edit ~/.dotfiles/zsh/p10k.zsh.
-[[ ! -f ~/.dotfiles/zsh/p10k.zsh ]] || source ~/.dotfiles/zsh/p10k.zsh
