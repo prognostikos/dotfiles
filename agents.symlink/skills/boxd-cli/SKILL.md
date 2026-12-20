@@ -171,6 +171,7 @@ boxd machine remove myvm --confirm                  # Destroy. Requires --confir
 boxd machine rename myvm myvm2 --confirm             # Rename. Requires --confirm (-y): reboots (cold) unless stopped so the new hostname applies. URL/SSH follow immediately.
 boxd machine new --label env=prod --label gpu=a100  # Label the machine (repeatable; also on --fork, --from-snapshot and machine fork). See "Labels" below
 boxd machine list --label env=prod                  # Only machines with these labels (key=value or bare key; repeatable, ANDed)
+boxd machine list --owner octocat                   # Only one person's machines (user id or GitHub username; others' private machines never show)
 boxd machine remove --label run=nightly -y          # Destroy every matching machine not shared with the org (lists them first). See "Labels" below
 ```
 
@@ -239,10 +240,10 @@ Use `pause` for cost savings without losing state. For a cold kernel/config rest
 - `manage backups --json` → `{"enabled","period_secs","retention_secs"}`
 - `manage snapshots --json` → `{"set","keep","platform_keep","max_keep"}` (`set` false = the org has no setting of its own and `keep` is the platform's count); `manage snapshots set|clear --json` → the same plus `"versions_deleted"`
 - `manage machine-limit --json` → `{"org_id","org_name","max_vms","vm_count","is_owner","requested_at","requested_max_vms","regions"}` (`requested_at` 0 = no request open; `regions` with several regions: `[{"region","vm_count"}]`, each region's count, since the limit applies in each region; `vm_count` is home's); `manage machine-limit request --json` → `{"requested_at","requested_max_vms"}`
-- `manage defaults --json` → `{"idle.ignore-outbound": true|false|null, "bot-protection": "on"|"sleep_only"|"off"|null, "rdp": true|false|null}` (`null` = the org has no default for that key); `manage defaults get <key> --json` → `{"key","value"}`; `manage defaults set <key> <value> --json` → `{"key","value","applied_existing","machines_changed","snapshots_changed","machines_skipped"}`, and for `bot-protection` also `"machines_off"`
+- `manage defaults --json` → `{"idle.ignore-outbound": true|false|null, "bot-protection": "on"|"sleep_only"|"off"|null, "rdp": true|false|null, "proxy-auth": true|false}` (`null` = the org has no default for that key; `proxy-auth` is always on or off, and `set`/`clear` answer `{"key","value"}`: it reaches every inheriting proxy at once, so there is nothing to apply and no `--new-only`); `manage defaults get <key> --json` → `{"key","value"}`; `manage defaults set <key> <value> --json` → `{"key","value","applied_existing","machines_changed","snapshots_changed","machines_skipped"}`, and for `bot-protection` also `"machines_off"`
 - `manage usage --json` → `{"org_id","org","period_start","period_end","currency","rates":{"vcpu_hour_micro","ram_gib_hour_micro","disk_gib_hour_micro"},"total_cost_micro","complete","vms":[{"vm_id","name","owner","owner_name","sharing","status","vcpu","memory_bytes","disk_bytes","running_seconds","standby_seconds","hibernated_seconds","stopped_seconds","vcpu_hours","ram_gib_hours","disk_gib_hours","cost_micro","complete"}, ...]}` (money in micro-units of `currency`, times in unix seconds; `*_hours` are in the rates' units, so cost is roughly hours x rate)
 - `machine usage <vm> --json` → one `vms` entry from `manage usage`, plus `"period_start","period_end","currency","rates"`
-- `manage billing activity --json` → `{"currency","balance_micro","entries":[{"entry_id","kind","amount_micro","created_at"}, ...],"more"}` (`amount_micro` is signed: charges negative)
+- `manage billing activity --json` → `{"currency","balance_micro","comped","charged_through","entries":[{"entry_id","kind","amount_micro","created_at","charges"}, ...],"more"}` (`amount_micro` is signed: charges negative; daily `usage_charge` entries by default, `--granularity 15m` for 15-minute entries)
 
 `status` values: `running`, `stopped`, `standby`, `hibernated`, `destroying`, `destroyed`, `failed` (plus transitional `starting`/`hibernating`/`rebooting` from the state verbs). `list` and `get` normalize the raw `suspended` state to `standby`. `source` is `standalone`, `fork/<name>`, or `snapshot/<name>:<version>`. `sharing` is `shared` or `private`.
 
@@ -497,13 +498,20 @@ boxd machine proxy set-port --vm myvm --port auto   # Auto-detect listening port
 boxd machine proxy set-port api --vm myvm --port 4000       # Change a named proxy's port
 boxd machine proxy remove api --vm myvm             # Remove a subdomain proxy (alias: rm)
 boxd machine proxy remove 5432 --vm myvm            # Remove a raw forward by its machine port
+boxd machine proxy set-auth --vm myvm --auth on     # Require a boxd sign-in on the default proxy
+boxd machine proxy set-auth api --vm myvm --auth inherit    # Follow the org default (manage defaults proxy-auth)
+boxd machine proxy add api --vm myvm --port 3001 --auth on  # Create one that requires a sign-in
+boxd machine proxy set-auth api --vm myvm --preflight on    # Answer CORS preflights from the machine's other addresses
 ```
 
 `proxy add` for a subdomain waits until its HTTPS URL answers: up to 90 s for a machine's first subdomain, which needs a new certificate, and up to 10 s for later ones, which share it. When the org has an active wildcard domain (`manage domain`), it also prints and waits for the URL under that domain. `--no-wait` returns at once; `--json` reports `"ready": true|false` (`null` with `--no-wait`) and `"org_domain"` (`null` without a wildcard domain).
 
 `--port auto` is only valid for the **default** proxy (omit the name). `proxy list` shows both subdomain proxies (`kind` = `default`/`web`) and raw forwards (`kind` = `tcp`, `udp`, or `udp + tcp`) in one table.
 
-- `machine proxy list --json` → `[{"name","kind","address","port"}, ...]`
+**Sign-in.** A web proxy can require a boxd sign-in (`--auth on`): only people signed in to boxd who can reach the machine (its owner; any org member when it is shared) get through, checked again on every request. Browsers are sent to the console to sign in. Scripts, webhooks and agents send a boxd credential as `Authorization: Bearer`: a member API key or a machine token (`machine token`) that names the machine; it acts as its user and is removed before the app sees the request (an org key gets a 401, no access a 403). Anything else gets a `401` with `x-boxd-proxy: auth-required`, and nothing wakes the machine. A browser signs in once per address, and logging out of the console ends every sign-in. `set-auth --preflight on` makes boxd answer CORS preflights (which never carry cookies) from the machine's other addresses itself, so a page on `web.<vm>` can call `api.<vm>` with the visitor's sign-in; preflights never reach the app, and other origins are refused (give those callers a bearer credential). The app sees the visitor in `X-Boxd-User-Id` and `X-Boxd-User-Email` (client-sent copies are always removed). Each proxy is `on`, `off` or `inherit`, which follows the org's default (`manage defaults set proxy-auth on|off`, org admins) at once. The default proxy's setting also covers `www.<vm>`.
+
+- `machine proxy list --json` → `[{"name","kind","address","port","sign_in"}, ...]` (`sign_in`: `on`, `off`, `on (org default)`, `off (org default)`, or `-` for a raw forward)
+- `machine proxy set-auth --json` → `{"name","vm","auth","auth_setting","auth_source","auth_preflight"}` (`auth`: whether it requires a sign-in now; `auth_setting`: `on`/`off`/`inherit`; `auth_source`: `proxy` or `org`; `auth_preflight`: boxd answers CORS preflights from the machine's other addresses). `--auth` and `--preflight` each change only their own part; give at least one.
 
 ## Custom domains
 
@@ -587,7 +595,7 @@ boxd manage billing                     # The active org's quota + usage (--open
 boxd manage usage                       # Admin only: each machine's time running/standby/hibernated and cost, last 28 days
 boxd manage usage --since 7d            # --since takes 24h / 7d, a UTC date or time (2026-09-01, 2026-09-01T14:30Z) or unix seconds; --until likewise
 boxd machine usage myvm                 # Admin only: one machine's usage and cost over its life (a deleted machine is found by name or id too; if several deleted machines shared the name, the error lists their ids)
-boxd manage billing activity            # Admin only: what changed the balance, last 28 days, newest first: top-ups, credits, usage summed per day (--since/--until, --limit N, --all; --json lists every entry)
+boxd manage billing activity            # Admin only: what changed the balance, last 28 days, newest first: top-ups, credits, daily UTC usage (--granularity day|15m, --since/--until, --limit N, --all; --json lists server entries)
 boxd manage size                        # The org's default machine size (any member)
 boxd manage size set --vcpu 1 --memory 4G   # Admin only: what new machines get when no size is picked (1 vCPU/4G, 2/8G, 4/16G, or 8/32G)
 boxd manage machine-limit               # The org's machine limit, machines in use, and any open request for more (any member)
@@ -608,10 +616,11 @@ boxd manage defaults clear bot-protection   # Admin only: new machines follow th
 boxd manage defaults set rdp off            # Admin only: new Windows machines start with RDP off, also set on the existing ones you can manage (--new-only leaves those)
 boxd auth org new "My Team"             # Create a new org. You become its owner+admin and active context switches to it
 boxd auth org rename "New Name"         # Rename the active org (admin only)
-boxd auth org members                   # List the active org's roster + pending invites with their email status (invites shown to admins only)
+boxd auth org members                   # List the active org's roster + pending invites with their email status (invites shown to admins only; --json gives admins each member's "machines" the org pays for)
 boxd auth org invite dev@example.com --role member   # Admin only: invite by email. Prints the accept link and says whether it was emailed; if not, share the link yourself
 boxd auth org revoke-invite <token>     # Admin only: revoke a pending invite
-boxd auth org remove-member <user_id> -y   # Admin only: remove a plain member (owners/admins: use boxd-ctl instead)
+boxd auth org remove-member <user_id> -y   # Admin only: remove a plain member (owners/admins: use boxd-ctl instead). Refused while they own machines the org pays for, naming them
+boxd auth org remove-member <user_id> --delete-machines -y   # Also delete every machine they own that the org pays for, shared and private (permanent; in a terminal it asks instead)
 boxd auth org set-role <user_id> admin     # Admin only: promote a member to admin, or demote with `member`. Demoting another admin is owner-only; you can always demote yourself. Refused for the org owner
 ```
 
@@ -659,7 +668,7 @@ With several regions, a team is the same everywhere but its default snapshot is 
 
 Credits-billed orgs (the default for new signups) don't have a Stripe subscription — `boxd manage billing` instead shows the current balance in the org's billing currency (`Credits: €X.YZ` or `Credits: $X.YZ`; `--json` carries `currency`, `balance_micro` and `accruing_micro`). Top up from the web console; the first top-up is doubled, and auto top-up (switched on when a payment method is added; change or disable it under Billing) recharges the org's configured amount (20 by default) once the balance drops below the low-balance threshold (2.50 by default), in that same currency.
 
-Usage costs (`manage usage`, `machine usage`) are estimates at the org's current rates; `manage billing activity` is what was actually charged (one `usage_charge` per 15 minutes for the whole org, plus top-ups and credits). Both are for org owners and admins, and work with an API key issued for the org, but not from inside a machine (there, `boxd machine usage` shows that machine only). Metering lags by up to ~25 minutes: `complete` is `true` on a machine once all its usage in the window is in (it was deleted and has settled, or the window is in the past), and on the org once every machine is. The text output says `(estimated)` until then. To record what a machine cost after deleting it, wait for `complete`.
+Usage costs (`manage usage`, `machine usage`) are estimates at the org's current rates; `manage billing activity` is what was actually charged (daily UTC `usage_charge` summaries by default, or individual 15-minute charges with `--granularity 15m`, plus top-ups and credits; today's daily entry grows until the UTC day finishes, so polling clients replace by `entry_id` rather than adding amounts). Both are for org owners and admins, and work with an API key issued for the org, but not from inside a machine (there, `boxd machine usage` shows that machine only). Metering lags by up to ~25 minutes: `complete` is `true` on a machine once all its usage in the window is in (it was deleted and has settled, or the window is in the past), and on the org once every machine is. The text output says `(estimated)` until then. To record what a machine cost after deleting it, wait for `complete`.
 
 A machine is born into the org you created it in and never moves between orgs — `share`/`unshare` flip its visibility within that org.
 
@@ -670,7 +679,7 @@ When a user asks to **"make a machine public"**, they almost always mean **share
 **Who can do what:**
 - **Share / unshare** a machine: the machine's **owner** only.
 - **Connect** to a shared machine: any member of the org. A private machine is reachable only by its **owner**.
-- **Invite / remove members**: org admin, via `auth org invite` / `auth org remove-member` (owner/admin removal is operator-only — `boxd-ctl`). **Change an existing member's role**: org admin, via `auth org set-role` (demoting another admin: owner only). **Raise the org quota**: operator only, not a `boxd` CLI command. (The org's *default machine size* within the quota IS CLI-settable: `manage size set`, admin only.) The org's owner can *ask* for a higher machine limit: `manage machine-limit request --max-vms N [--message "why"]`; another can't be sent until the limit changes, and the owner is emailed when it does.
+- **Invite / remove members**: org admin, via `auth org invite` / `auth org remove-member` (owner/admin removal is operator-only — `boxd-ctl`). A member who owns machines the org pays for leaves only with `--delete-machines`, which deletes them; `-y` alone never deletes a machine. **Change an existing member's role**: org admin, via `auth org set-role` (demoting another admin: owner only). **Raise the org quota**: operator only, not a `boxd` CLI command. (The org's *default machine size* within the quota IS CLI-settable: `manage size set`, admin only.) The org's owner can *ask* for a higher machine limit: `manage machine-limit request --max-vms N [--message "why"]`; another can't be sent until the limit changes, and the owner is emailed when it does.
 
 **Sharing a machine wipes its in-VM agent logins.** The moment a machine becomes shared (or is moved back out), boxd deletes the agent credentials inside it — `~/.claude/.credentials.json`, `~/.codex/auth.json`, `~/.gemini/antigravity-cli/antigravity-oauth-token`, `~/.local/share/opencode/auth.json` — so an owner's personal login isn't left readable to other members. The machine's GitHub token switches to the org's GitHub App token. An agent **running inside** a machine you share is **logged out immediately** — don't share out from under an agent mid-task.
 
