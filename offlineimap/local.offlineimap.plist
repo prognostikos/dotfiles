@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Quick-sync mail every 5 minutes; macOS notification when a run fails.
+  Replaces `brew services start offlineimap` (whose plist discards all output).
+
+  Install:
+    ln -sf ~/.dotfiles/offlineimap/local.offlineimap.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.offlineimap.plist
+  Status:  launchctl print gui/$(id -u)/local.offlineimap | grep 'last exit'
+  Errors:  ~/Library/Logs/offlineimap.log
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>local.offlineimap</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>-c</string>
+		<string>offlineimap -q -u quiet || osascript -e 'display notification "Sync failed, see ~/Library/Logs/offlineimap.log" with title "offlineimap"'</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StartInterval</key>
+	<integer>300</integer>
+	<key>StandardOutPath</key>
+	<string>/dev/null</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/rohrer/Library/Logs/offlineimap.log</string>
+</dict>
+</plist>
