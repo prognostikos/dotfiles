@@ -22,6 +22,49 @@ bind("j", "pane.focus.down")
 bind("k", "pane.focus.up")
 bind("l", "pane.focus.right")
 
+-- Set left/right splits to 70/30 without changing top/bottom split ratios.
+rex.action{
+  name = "split_70_30",
+  title = "Set Horizontal Splits to 70/30",
+  run = function(ctx)
+    local function resize_horizontal(node)
+      if not node then return end
+      if node.block_id then return node.block_id end
+      local split = node.split
+      if not split then return end
+      local before = resize_horizontal(split.before)
+      local after = resize_horizontal(split.after)
+      if split.direction == "horizontal" then
+        local result, err = rex.session.resize_pane{
+          direction = "horizontal",
+          before_block_id = before,
+          after_block_id = after,
+          ratio = 0.7,
+        }
+        assert(result, err)
+      end
+      return before or after
+    end
+
+    local view, err = rex.session.view{}
+    assert(view, err)
+    for _, window in ipairs(view.windows or {}) do
+      for _, layer in ipairs(window.layers or {}) do
+        if layer.kind == "tiled" then
+          for _, block in ipairs(layer.blocks or {}) do
+            if block.block_id == ctx.block_id then
+              resize_horizontal(layer.layout)
+              return
+            end
+          end
+        end
+      end
+    end
+    error("Select a tiled pane.")
+  end,
+}
+bind("-", "split_70_30")
+
 -- vim-like pane resize, repeatable like `bind -r`: the first press resizes
 -- and enters resize mode, where H/J/K/L keep resizing until Escape or Enter
 local resize_amount = 5
@@ -86,3 +129,10 @@ end
 
 -- built-in copy mode: vim motions, v/V/ctrl+v select, y copies, q/esc exits
 bind("ctrl+c", "pane.copy_mode.enter")
+
+-- >>> leaf >>>
+-- Managed by `leaf rex install`; `leaf rex uninstall` removes it.
+-- plugin: 8d26e84d39d7848a
+dofile("/Users/rohrer/.config/rex/plugins/leaf/init.lua").setup({ bin = { "/opt/homebrew/bin/leaf" } })
+-- open: idle classic
+-- <<< leaf <<<
