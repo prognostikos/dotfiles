@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Gmail OAuth2 tokens for offlineimap / msmtp (and mbsync).
+
+Uses Thunderbird's public Google OAuth client, which is a default trusted app
+under Google's Advanced Protection Program (where app passwords are blocked).
+The client id/secret and per-account refresh tokens live in the macOS
+keychain, never in this (public) repo.
+
+  gmail-oauth2 set-client          store client id/secret in the keychain (prompts)
+  gmail-oauth2 auth EMAIL          one-time browser consent; stores refresh token
+  gmail-oauth2 token EMAIL         print a fresh access token (msmtp passwordeval)
+
+Client id/secret: issuer "accounts.google.com" in
+https://hg.mozilla.org/comm-central/file/tip/mailnews/base/src/OAuth2Providers.sys.mjs
+"""
+
+import base64
+import getpass
+import hashlib
+import http.server
+import json
+import secrets
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+import webbrowser
+
+AUTH_URL = "https://accounts.google.com/o/oauth2/auth"
+TOKEN_URL = "https://www.googleapis.com/oauth2/v3/token"
+SCOPE = "https://mail.google.com/"
+CLIENT_SERVICE = "gmail-oauth2-client"
+TOKEN_SERVICE = "gmail-oauth2"
+
+
+def keychain_get(service, account):
+    try:
+        return subprocess.run(
+            ["security", "find-generic-password", "-s", service, "-a", account, "-w"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+    except subprocess.CalledProcessError:
+        sys.exit(f"gmail-oauth2: no keychain item service={service} account={account}")
+
+
+def keychain_set(service, account, value):
+    subprocess.run(
+        ["security", "add-generic-password", "-U", "-s", service, "-a", account, "-w", value],
+        check=True,
+    )
+
+
+def client():
+    return keychain_get(CLIENT_SERVICE, "client_id"), keychain_get(CLIENT_SERVICE, "client_secret")
+
+
+def post_token(params):
+    req = urllib.request.Request(TOKEN_URL, data=urllib.parse.urlencode(params).encode())
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.load(resp)
+    except urllib.error.HTTPError as e:
+        sys.exit(f"gmail-oauth2: token endpoint returned {e.code}: {e.read().decode(errors='replace')}")
+
+
+def set_client():
+    keychain_set(CLIENT_SERVICE, "client_id", input("client id: ").strip())
+    keychain_set(CLIENT_SERVICE, "client_secret", getpass.getpass("client secret: ").strip())
+    print("stored")
+
+
+def auth(email):
+    client_id, client_secret = client()
+    verifier = secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    state = secrets.token_urlsafe(16)
+    result = {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            if "code" not in query and "error" not in query:
+                self.send_response(404)
+                self.end_headers()
+                return
+            result.update({k: v[0] for k, v in query.items()})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(b"Done. You can close this tab.")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    redirect_uri = f"http://127.0.0.1:{server.server_port}"
+    url = AUTH_URL + "?" + urllib.parse.urlencode({
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": SCOPE,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "access_type": "offline",
+        "prompt": "consent",
+        "login_hint": email,
+        "state": state,
+    })
+    print(f"Opening browser to authorize {email}. If it doesn't open, visit:\n\n{url}\n")
+    webbrowser.open(url)
+    while not result:
+        server.handle_request()
+
+    if "error" in result:
+        sys.exit(f"gmail-oauth2: authorization failed: {result['error']}")
+    if result.get("state") != state:
+        sys.exit("gmail-oauth2: state mismatch, aborting")
+
+    tokens = post_token({
+        "grant_type": "authorization_code",
+        "code": result["code"],
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "redirect_uri": redirect_uri,
+        "code_verifier": verifier,
+    })
+    if "refresh_token" not in tokens:
+        sys.exit(f"gmail-oauth2: no refresh token in response: {tokens}")
+    keychain_set(TOKEN_SERVICE, email, tokens["refresh_token"])
+    print(f"Refresh token for {email} stored in keychain (service={TOKEN_SERVICE}).")
+
+
+def token(email):
+    client_id, client_secret = client()
+    tokens = post_token({
+        "grant_type": "refresh_token",
+        "refresh_token": keychain_get(TOKEN_SERVICE, email),
+        "client_id": client_id,
+        "client_secret": client_secret,
+    })
+    print(tokens["access_token"])
+
+
+def main(argv):
+    if argv[1:2] == ["set-client"] and len(argv) == 2:
+        set_client()
+    elif argv[1:2] == ["auth"] and len(argv) == 3:
+        auth(argv[2])
+    elif argv[1:2] == ["token"] and len(argv) == 3:
+        token(argv[2])
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

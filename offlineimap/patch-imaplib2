@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# Python 3.15 removed ssl.PROTOCOL_TLSv1/_1/_2; imaplib2 references them
+# unconditionally and crashes on every SSL connection. Re-run after any
+# `brew reinstall/upgrade offlineimap`.
+
+set -euo pipefail
+
+PATCH="${ZSH:-$HOME/.dotfiles}/offlineimap/imaplib2-py315-ssl.patch"
+SITE=$(echo "$(brew --prefix offlineimap)"/libexec/lib/python3.*/site-packages)
+
+if patch --dry-run -R -s -f -d "$SITE" -p1 < "$PATCH" >/dev/null 2>&1; then
+  echo "already patched: $SITE/imaplib2/imaplib2.py"
+  exit 0
+fi
+
+patch -b -d "$SITE" -p1 < "$PATCH"

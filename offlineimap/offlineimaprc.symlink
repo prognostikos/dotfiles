@@ -1,7 +1,7 @@
 [general]
 ui = ttyui
 accounts = personal,bn
-pythonfile = ~/.mutt/get_keychain_pass.py
+pythonfile = ~/.dotfiles/offlineimap/oauth.py
 fsync = False
 
 [Account personal]
@@ -24,7 +24,8 @@ maxconnections = 3
 type = Gmail
 remoteuser = mr@prognostikos.com
 remotehost = imap.gmail.com
-remotepasseval = get_keychain_pass(account="mr@prognostikos.com", server="imap.gmail.com")
+auth_mechanisms = XOAUTH2
+oauth2_access_token_eval = gmail_token("mr@prognostikos.com")
 realdelete = no
 ssl = yes
 nametrans = lambda folder: {'[Gmail]/Drafts':    'drafts',
@@ -56,7 +57,8 @@ maxconnections = 3
 type = Gmail
 remoteuser = mr@betternow.org
 remotehost = imap.gmail.com
-remotepasseval = get_keychain_pass(account="mr@betternow.org", server="imap.gmail.com")
+auth_mechanisms = XOAUTH2
+oauth2_access_token_eval = gmail_token("mr@betternow.org")
 realdelete = no
 ssl = yes
 nametrans = lambda folder: {'[Gmail]/Drafts':    'drafts',

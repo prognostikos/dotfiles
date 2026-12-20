@@ -2,9 +2,10 @@ account mattrohrer
 host smtp.gmail.com
 port 587
 protocol smtp
-auth on
+auth oauthbearer
 from matt@prognostikos.com
 user mr@prognostikos.com
+passwordeval "$HOME/.dotfiles/bin/gmail-oauth2 token mr@prognostikos.com"
 tls on
 tls_trust_file /opt/homebrew/etc/ca-certificates/cert.pem
 
@@ -12,9 +13,10 @@ account betternow
 host smtp.gmail.com
 port 587
 protocol smtp
-auth on
+auth oauthbearer
 from mr@betternow.org
 user mr@betternow.org
+passwordeval "$HOME/.dotfiles/bin/gmail-oauth2 token mr@betternow.org"
 tls on
 tls_trust_file /opt/homebrew/etc/ca-certificates/cert.pem
 

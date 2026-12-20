@@ -1,0 +1,26 @@
+--- a/imaplib2/imaplib2.py
++++ b/imaplib2/imaplib2.py
+@@ -479,17 +479,13 @@
+             import ssl
+ 
+             TLS_MAP = {}
+-            if hasattr(ssl, "PROTOCOL_TLSv1_2"):
+-                TLS_MAP[TLS_SECURE] = {
+-                    "tls1_2": ssl.PROTOCOL_TLSv1_2,
+-                    "tls1_1": ssl.PROTOCOL_TLSv1_1,
+-                }
+-            else:
+-                TLS_MAP[TLS_SECURE] = {}
++            TLS_MAP[TLS_SECURE] = {}
++            for _k, _a in (("tls1_2", "PROTOCOL_TLSv1_2"), ("tls1_1", "PROTOCOL_TLSv1_1")):
++                if hasattr(ssl, _a):
++                    TLS_MAP[TLS_SECURE][_k] = getattr(ssl, _a)
+             TLS_MAP[TLS_NO_SSL] = TLS_MAP[TLS_SECURE].copy()
+-            TLS_MAP[TLS_NO_SSL].update({
+-                "tls1": ssl.PROTOCOL_TLSv1,
+-            })
++            if hasattr(ssl, "PROTOCOL_TLSv1"):
++                TLS_MAP[TLS_NO_SSL]["tls1"] = ssl.PROTOCOL_TLSv1
+             TLS_MAP[TLS_COMPAT] = TLS_MAP[TLS_NO_SSL].copy()
+             TLS_MAP[TLS_COMPAT].update({
+                 "ssl23": ssl.PROTOCOL_SSLv23,
