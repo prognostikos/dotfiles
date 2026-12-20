@@ -32,3 +32,11 @@ default_mode_request_user_input = true
 
 [projects."/workspaces/bn"]
 trust_level = "trusted"
+
+[projects."/workspaces/base-images"]
+trust_level = "trusted"
+
+[hooks.state]
+
+[hooks.state."/home/dev/.codex/hooks.json:session_start:0:0"]
+trusted_hash = "sha256:3da181f6a6d78fa2e4446bb51881bea0b4d69562eb909961fa616df84970d643"
