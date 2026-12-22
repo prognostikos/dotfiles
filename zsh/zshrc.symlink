@@ -209,17 +209,5 @@ fi
 ### uncomment this and the first line for profiling
 #zprof
 
-# >>> boxd completions >>>
-# Managed by `boxd completions --install`; do not edit between markers.
-if [ -n "${ZSH_VERSION:-}" ]; then
-  whence compdef >/dev/null || { autoload -Uz compinit && compinit; }
-  # the boxd binary on boxd VMs has no `completions` subcommand; skip if it fails
-  if command -v boxd >/dev/null && _boxd_comp=$(boxd completions zsh 2>/dev/null); then
-    eval "$_boxd_comp"
-  fi
-  unset _boxd_comp
-fi
-# <<< boxd completions <<<
-
 [[ ! -f "$ZSH/zsh/powerlevel10k/powerlevel10k.zsh-theme" ]] || source "$ZSH/zsh/powerlevel10k/powerlevel10k.zsh-theme"
 [[ ! -f "$ZSH/zsh/p10k.zsh" ]] || source "$ZSH/zsh/p10k.zsh"
