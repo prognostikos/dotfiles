@@ -1,0 +1,20 @@
+#!/bin/sh
+#
+# Force git to re-read every tracked file instead of trusting cached stat data.
+#
+# Useful with core.checkStat=minimal / core.trustctime=false, where a same-size
+# edit with a restored mtime (cp -p, rsync -a, tar x, touch -r) can go unnoticed.
+#
+# Rebuilds the index from its own tree, so staged changes are kept; only the
+# cached stat info is dropped. Refuses during a conflicted merge, and would drop
+# `git add -N` (intent-to-add) entries.
+set -e
+
+if [ -n "$(git ls-files -u)" ]; then
+  echo "git-recheck: unmerged paths present; resolve the conflict first" >&2
+  exit 1
+fi
+
+tree=$(git write-tree)
+git read-tree "$tree"
+git status -sb
