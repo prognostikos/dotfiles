@@ -42,8 +42,6 @@ export LANG=en_US.UTF-8
 export CLICOLOR=true
 export COLORTERM=truecolor
 
-export GIT_PS1_SHOWDIRTYSTATE=true
-export GIT_PS1_SHOWUNTRACKEDFILES=true
 export WORDCHARS='*?_-.[]~=&;!#$%^(){}<>'
 
 ### Mac / homebrew specific settings
@@ -87,17 +85,9 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
   export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES
 fi
 
-# if command -v rbenv > /dev/null; then
-#   eval "$(rbenv init - zsh)"
-# fi
-
 # Don't print direnv's loading/export lines
 export DIRENV_LOG_FORMAT=
 _cached_source direnv-hook direnv direnv hook zsh
-
-# if command -v mise > /dev/null; then
-#   eval "$(mise activate zsh)"
-# fi
 
 if [ -d ~/c/go ]; then
   export GOPATH=~/c/go
