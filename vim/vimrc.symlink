@@ -1,4 +1,5 @@
-" Minimal vim for sudo/servers; day-to-day editing is nvim (config.symlink/nvim)
+" Minimal vim for sudo/servers, matching the plugin-free parts of the nvim
+" config (config.symlink/nvim/init.lua). No plugins.
 
 set nocompatible
 set nomodeline
@@ -6,31 +7,125 @@ set encoding=utf-8
 filetype plugin indent on
 syntax on
 
-" Indentation
-set expandtab
+let mapleader = ','
+let maplocalleader = ','
+
+" Editing
+set tabstop=2
 set shiftwidth=2
 set softtabstop=2
+set expandtab
 set shiftround
 set autoindent
-set backspace=indent,eol,start
+set smartindent
+set backspace=start,indent,eol
+set completeopt=menuone,popup,longest
+set autoread
+set autowriteall
+set confirm
+set mouse=
+set updatetime=250
+set timeoutlen=300
 
 " Display
-set showmode
+set showmode            " nvim hides it because its status line shows the mode
 set showcmd
 set ruler
 set laststatus=2
-set scrolloff=5
+set signcolumn=yes
+set wrap
+set linebreak
+set breakindent
+set list
+set listchars=tab:»\ ,trail:·,nbsp:␣
+set scrolloff=999
+set winwidth=81
+set equalalways
+set splitright
+set splitbelow
+set switchbuf=useopen
 set wildmenu
-set wildmode=list:longest
 
 " Search
 set incsearch
 set ignorecase
 set smartcase
 set nohlsearch
+if executable('rg')
+  set grepprg=rg\ --vimgrep\ --smart-case\ --hidden
+  set grepformat=%f:%l:%c:%m,%f:%l:%m
+endif
 
-" Files
-set hidden
-set noswapfile
-set nobackup
-set nowritebackup
+set tags+=.git/tags
+
+" Keymaps
+nnoremap <C-h> <C-w><C-h>
+nnoremap <C-l> <C-w><C-l>
+nnoremap <C-j> <C-w><C-j>
+nnoremap <C-k> <C-w><C-k>
+vnoremap > >gv
+vnoremap < <gv
+nnoremap j gj
+nnoremap k gk
+nnoremap <C-n> :cn<CR>
+nnoremap <C-p> :cp<CR>
+nnoremap <C-c> <Esc>
+inoremap <C-c> <Esc>
+nnoremap <leader>p :setlocal paste!<CR>
+nnoremap <leader>vp `[v`]
+nnoremap <leader>f :grep <C-R><C-A>
+nnoremap <leader>ev :vsplit $MYVIMRC<CR>
+nnoremap <leader>dd :%bdelete<CR>
+
+" %% on the command line expands to the current file's directory
+cnoremap %% <C-R>=expand('%:h').'/'<CR>
+nmap <leader>de :edit %%<CR>
+nmap <leader>dv :vsplit %%<CR>
+
+" Clean up the buffer: retab, reindent, strip trailing whitespace and collapse
+" runs of blank lines, keeping the cursor and last search
+function! s:Cleanup() abort
+  let l:pos = getpos('.')
+  let l:query = getreg('/')
+  retab
+  normal! gg=G
+  %s/\s\+$//e
+  %s/\n\{3,}/\r\r/e
+  call setpos('.', l:pos)
+  call setreg('/', l:query)
+endfunction
+nnoremap <silent> <leader>cu :call <SID>Cleanup()<CR>
+
+function! s:RenameFile() abort
+  let l:old = expand('%')
+  let l:new = input('New file name: ', l:old, 'file')
+  if l:new != '' && l:new != l:old
+    execute 'saveas ' . fnameescape(l:new)
+    call delete(l:old)
+    redraw!
+  endif
+endfunction
+nnoremap <leader>rn :call <SID>RenameFile()<CR>
+
+" dts inserts the current timestamp
+iabbrev <expr> dts strftime('%Y-%m-%d %H:%M:%S %Z')
+
+augroup vimrc
+  autocmd!
+  " :grep results go to the quickfix window
+  autocmd QuickFixCmdPost grep,vimgrep cwindow
+  " Files that are really ruby; dotfiles aliases files are zsh
+  autocmd BufRead,BufNewFile Vagrantfile,Rakefile,Guardfile,Cheffile,Brewfile setfiletype ruby
+  autocmd BufRead,BufNewFile aliases,*/aliases setfiletype zsh
+  " Help in a vertical split
+  autocmd FileType help wincmd L
+  " Create the file's directory on save if it's missing
+  autocmd BufWritePre * if !isdirectory(expand('<afile>:p:h')) |
+        \ call mkdir(expand('<afile>:p:h'), 'p') | echo 'created directory: ' . expand('<afile>:p:h') | endif
+  " Active window: cursorline, column 80, numbers; other windows: none
+  autocmd VimEnter,WinEnter,BufWinEnter * setlocal cursorline colorcolumn=80 signcolumn=yes number relativenumber
+  autocmd WinLeave * setlocal nocursorline colorcolumn=0 signcolumn=no nonumber norelativenumber
+  " Reopen files at the last cursor position, except commit/merge messages
+  autocmd BufReadPost * if expand('<afile>') !~# '\(COMMIT_EDITMSG\|MERGE_MSG\)$'
+        \ && line("'\"") > 0 && line("'\"") <= line('$') | execute 'normal! g`"' | endif
+augroup END
