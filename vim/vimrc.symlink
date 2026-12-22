@@ -32,7 +32,6 @@ set showmode            " nvim hides it because its status line shows the mode
 set showcmd
 set ruler
 set laststatus=2
-set signcolumn=yes
 set wrap
 set linebreak
 set breakindent
