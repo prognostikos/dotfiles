@@ -110,8 +110,8 @@ vim.keymap.set('n', '<leader>f', ':grep <C-R><C-A>', { remap = false })
 
 -- Edit or view files in same directory as current file
 vim.keymap.set('c', '%%', "<C-R>=expand('%:h').'/'<cr>", { remap = false })
-vim.keymap.set('n', '<leader>de', ':edit %%<CR>')
-vim.keymap.set('n', '<leader>dv', ':vsplit %%<cr>')
+vim.keymap.set('n', '<leader>de', ':edit %%<CR>', { remap = true })
+vim.keymap.set('n', '<leader>dv', ':vsplit %%<cr>', { remap = true })
 
 -- make it easier to tweak
 vim.keymap.set('n', '<leader>ev', ':vsplit $MYVIMRC<cr>')
