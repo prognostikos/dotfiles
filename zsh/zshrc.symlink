@@ -147,7 +147,9 @@ autoload -U select-word-style
 select-word-style bash
 
 # use C-s for opening in vertical splits w/command-t, not capturing output
-stty -ixon
+# p10k's instant prompt points stdin at /dev/null during startup, so target
+# the terminal directly
+stty -ixon <$TTY
 
 # Turn on completions (`brew install zsh-completions` for even more)
 autoload -U compinit
