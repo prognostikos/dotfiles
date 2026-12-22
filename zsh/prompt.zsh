@@ -119,8 +119,13 @@ simple_prompt() {
   export RPROMPT=''
 }
 
+# Powerlevel10k (sourced later from zshrc) owns the prompt and gets git info from
+# gitstatusd; registering a git hook here would run a wasted full `git status`
+# before every prompt.
+if [[ -f "$ZSH/zsh/powerlevel10k/powerlevel10k.zsh-theme" ]]; then
+  :
 # Start with fancy prompt by default, or simplified prompt if in tmux
-if [[ -n "$TMUX" ]]; then
+elif [[ -n "$TMUX" ]]; then
   _set_prompt_precmd precmd_tmux
   export PROMPT=$tmux_left
   export RPROMPT=$fancy_right
