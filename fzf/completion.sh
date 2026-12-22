@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # fzf shell integration - must be sourced after compinit
 if command -v fzf > /dev/null 2>&1; then
-  if fzf --zsh > /dev/null 2>&1; then
-    source <(fzf --zsh)
+  if _cached_source fzf-zsh fzf fzf --zsh; then
+    :
   elif [[ -r /usr/share/doc/fzf/examples/key-bindings.zsh && -r /usr/share/doc/fzf/examples/completion.zsh ]]; then
     source /usr/share/doc/fzf/examples/key-bindings.zsh
     source /usr/share/doc/fzf/examples/completion.zsh

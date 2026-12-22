@@ -15,9 +15,10 @@ FZF_DEFAULT_OPTS="--info=inline-right \
   --layout=reverse \
   --border=none"
 
-if fzf --help | grep -q 'highlight-line'; then
-  FZF_DEFAULT_OPTS="$FZF_DEFAULT_OPTS --highlight-line"
-fi
+# --highlight-line needs fzf 0.53+; older fzf (e.g. distro packages) rejects it
+_cached_source fzf-highlight-line fzf \
+  zsh -c 'print "# fzf --highlight-line support"
+    fzf --help | grep -q highlight-line && print "FZF_DEFAULT_OPTS+=\" --highlight-line\""; true'
 
 export FZF_DEFAULT_OPTS
 

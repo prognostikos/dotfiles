@@ -21,6 +21,23 @@ _zshrc="$HOME/.zshrc"
 export ZSH="${_zshrc:A:h:h}"
 unset _zshrc
 
+# Source the init code a command prints (e.g. `direnv hook zsh`), cached so it
+# doesn't run on every startup. The cache is keyed on BIN's resolved path, so a
+# versioned Homebrew upgrade starts a new cache, and redone when BIN is newer.
+# Usage: _cached_source NAME BIN CMD [ARGS...]; returns 1 if BIN is missing or
+# CMD fails.
+_cached_source() {
+  local name=$1 bin=${commands[$2]}
+  shift 2
+  [[ -n $bin ]] || return 1
+  local cache=${XDG_CACHE_HOME:-$HOME/.cache}/zsh-init/$name${${bin:A}//\//_}.zsh
+  if [[ ! -s $cache || $bin -nt $cache ]]; then
+    mkdir -p ${cache:h}
+    "$@" >| $cache 2>/dev/null || { rm -f $cache; return 1; }
+  fi
+  source $cache
+}
+
 export LANG=en_US.UTF-8
 export CLICOLOR=true
 export COLORTERM=truecolor
@@ -71,9 +88,7 @@ fi
 #   eval "$(rbenv init - zsh)"
 # fi
 
-if command -v direnv > /dev/null; then
-  eval "$(direnv hook zsh)"
-fi
+_cached_source direnv-hook direnv direnv hook zsh
 
 # if command -v mise > /dev/null; then
 #   eval "$(mise activate zsh)"
