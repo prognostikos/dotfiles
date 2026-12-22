@@ -50,8 +50,11 @@ export WORDCHARS='*?_-.[]~=&;!#$%^(){}<>'
 if [[ "$OSTYPE" == "darwin"* ]]; then
   export CDPATH=$HOME/c/bn:$HOME/c:$HOME/b:$HOME:$HOME/d
 
-  if command -v hdiutil > /dev/null && [ ! -d /Volumes/secrets ] && [ -f ~/Documents/secrets.sparseimage ]; then
-    hdiutil attach ~/Documents/secrets.sparseimage
+  # Mount in the background and quietly: after a reboot every restored
+  # terminal starts at once, and all but one attach fail with "Resource
+  # temporarily unavailable". A missing /Volumes/secrets is the error signal.
+  if [[ ! -d /Volumes/secrets && -f ~/Documents/secrets.sparseimage ]]; then
+    diskutil image attach ~/Documents/secrets.sparseimage </dev/null >/dev/null 2>&1 &!
   fi
 
   if [ "$(uname -p)" = "arm" ]; then

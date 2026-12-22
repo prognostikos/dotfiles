@@ -33,8 +33,9 @@ export GIT_PS1_SHOWUNTRACKEDFILES=true
 if [[ "$OSTYPE" == darwin* ]]; then
   export CDPATH=$HOME/c/bn:$HOME/c:$HOME/b:$HOME:$HOME/d
 
-  if command -v hdiutil > /dev/null && [ ! -d /Volumes/secrets ] && [ -f ~/Documents/secrets.sparseimage ]; then
-    hdiutil attach ~/Documents/secrets.sparseimage
+  # Mount in the background and quietly; concurrent shells race to attach it
+  if [ ! -d /Volumes/secrets ] && [ -f ~/Documents/secrets.sparseimage ]; then
+    (diskutil image attach ~/Documents/secrets.sparseimage </dev/null >/dev/null 2>&1 &)
   fi
 
   if [ "$(uname -p)" = "arm" ]; then
