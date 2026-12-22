@@ -31,6 +31,8 @@ defaults write com.apple.dock springboard-show-duration -int 0
 
 # Scrollbars
 defaults write NSGlobalDomain AppleShowScrollBars -string "Always"
+# Rex: overlay scrollbars that only appear while scrolling
+defaults write com.superlogical.rex AppleShowScrollBars -string "WhenScrolling"
 
 # Optional accessibility setting
 # defaults write com.apple.Accessibility ReduceMotionEnabled -int 1
