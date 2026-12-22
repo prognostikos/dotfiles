@@ -183,11 +183,11 @@ if [ -f "$HOME/.config/lazygit/config.yml" ]; then
 fi
 
 if [ -z "$RUNNING_IN_DEVCONTAINER" ]; then
-  if ! pgrep -x -u "${USER}" gpg-agent >/dev/null 2>&1; then
-    gpg-connect-agent /bye >/dev/null 2>&1
-  fi
+  # Make sure gpg-agent is running (connecting starts it) without making
+  # startup wait for it
+  gpg-connect-agent /bye >/dev/null 2>&1 &!
 
-  export GPG_TTY=$(tty)
+  export GPG_TTY=$TTY
 
   if [[ -f ~/.config/op/plugins.sh ]]; then
     source ~/.config/op/plugins.sh
