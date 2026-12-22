@@ -57,6 +57,8 @@ gs() {
   fi
 }
 
+alias gsc='git branch --show-current'
+
 # Select a worktree of the current repository with fzf and cd into it.
 cwt() {
   local dir
