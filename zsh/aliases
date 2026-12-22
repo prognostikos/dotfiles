@@ -14,9 +14,16 @@ alias n=nvim
 alias cal="cal -3Nw"
 alias ldir="direnv allow && cd ."
 
-if [ -f ~/.netrc.gpg ]; then
-  alias curl="gpg --batch -q -d ~/.netrc.gpg | curl --netrc-file /dev/stdin"
-fi
+# Pass curl the credentials in ~/.netrc.gpg. Checked on each call, not at
+# startup: it lives on the secrets volume, which mounts in the background.
+unalias curl 2>/dev/null
+curl() {
+  if [ -f ~/.netrc.gpg ]; then
+    gpg --batch -q -d ~/.netrc.gpg | command curl --netrc-file /dev/stdin "$@"
+  else
+    command curl "$@"
+  fi
+}
 
 ag() {
   echo "Use rg instead!" >&2
