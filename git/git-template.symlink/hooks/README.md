@@ -8,5 +8,6 @@ container whose PID 1 does not reap orphan processes. If tmux is unavailable,
 the dispatcher runs ctags synchronously.
 
 The pre-push hook delegates to `git-verify-push-signatures` and rejects pushes
-that introduce commits without valid signatures. Run `git-reinit-hooks` to
-refresh hooks in existing repositories.
+that introduce commits without valid signatures. `git init` in an existing
+repository copies in template hooks it doesn't have yet; replace changed ones by
+copying them from ~/.git-template/hooks.
