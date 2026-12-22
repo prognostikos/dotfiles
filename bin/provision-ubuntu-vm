@@ -134,10 +134,17 @@ if ! command -v aws > /dev/null 2>&1; then
   rm -rf /tmp/awscliv2.zip /tmp/aws
 fi
 
-# rex
+# rex, from whatever channel the installer defaults to
 if ! command -v rex >/dev/null; then
-  curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --channel preview
+  curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh
 fi
+
+# run the personal rex server under systemd: enables the user's
+# rex.socket and lingering, so it starts at boot and survives logout
+# (idempotent; joining a tailnet is left to the caller, so a snapshot of
+# this machine carries no tailnet identity); needs a systemd user
+# manager, so warn rather than stop without one
+rex server install || echo "warning: rex server install failed; rex runs without systemd" >&2
 
 # devcontainer cli (needs the nodejs installed above)
 if ! command -v devcontainer > /dev/null 2>&1; then

@@ -1,0 +1,66 @@
+#!/bin/bash
+
+# Put a boxd machine's Rex server on the tailnet as its own device, named
+# after the machine, so the Rex Mac and mobile apps reach it directly.
+# boxd's own tailnet support covers HTTPS and SSH at its edge only, so
+# Rex uses its embedded Tailscale node. Safe to re-run.
+
+set -euo pipefail
+
+usage() {
+  cat <<USAGE
+Usage: boxd-rex-tailnet VM_NAME
+
+Turn on Rex's embedded Tailscale node on the boxd machine VM_NAME and print
+the Tailscale sign-in link. Open it once: signing in makes the node yours,
+and by default Rex admits only the node's owner.
+
+The machine needs Rex and its systemd units (bin/provision-ubuntu-vm).
+Works on machines created from a snapshot, as each one signs in as its
+own device.
+USAGE
+}
+
+case "${1:-}" in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+esac
+if [ "$#" -ne 1 ] || [ "${1#-}" != "$1" ]; then
+  usage >&2
+  exit 1
+fi
+vm_name="$1"
+
+# rex server install takes no server flags on Linux, so a systemd drop-in
+# keeps --tailscale on across restarts. %H is the machine's host name.
+# The sign-in link can take a few seconds to show up after the restart.
+# shellcheck disable=SC2016 # expands on the machine, not here
+boxd machine exec "$vm_name" -- '
+  set -e
+  dropin="$HOME/.config/systemd/user/rex.service.d"
+  conf=$(printf "%s\n" "[Service]" "ExecStart=" \
+    "ExecStart=/usr/bin/rex server run --log-format text --tailscale --tailscale-hostname %H")
+  # a restart ends every Rex session, so only restart when the drop-in
+  # changes; otherwise a rex command starts the server if it is stopped
+  if [ "$(cat "$dropin/tailscale.conf" 2>/dev/null)" != "$conf" ]; then
+    mkdir -p "$dropin"
+    printf "%s\n" "$conf" > "$dropin/tailscale.conf"
+    systemctl --user daemon-reload
+    systemctl --user restart rex.service
+  fi
+  for _ in $(seq 1 30); do
+    status=$(rex server tailscale login 2>&1 || true)
+    case "$status" in
+      *authenticate:*) break ;;
+      *"tailscale: starting"* | *"needs login"*) sleep 2 ;;
+      *) break ;;
+    esac
+  done
+  printf "%s\n" "$status"
+'
+
+echo "If a Tailscale link is shown above, open it to sign the Rex server in. Then:"
+echo "  on the Mac:     rex hosts add $vm_name https://$vm_name.<tailnet>.ts.net"
+echo "  on the phone:   ssh -t $vm_name.boxd rex server tailscale pair"

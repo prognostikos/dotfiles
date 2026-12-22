@@ -9,6 +9,7 @@ set -euo pipefail
 usage() {
   cat <<USAGE
 Usage: provision-boxd-vm [vm_name] [--snapshot NAME] [boxd machine new options...]
+       provision-boxd-vm [vm_name] --from-snapshot NAME [boxd machine new options...]
 
 Create a new boxd machine, then run the setup script on it:
   1. Clones the dotfiles repository to ~/.dotfiles
@@ -17,6 +18,9 @@ Create a new boxd machine, then run the setup script on it:
   4. Changes the login shell to zsh
   5. Runs the dotfiles setup script
   6. Writes ~/.localrc with boxd-specific env vars
+  7. Puts the Rex server on the tailnet as its own device named after the
+     machine (bin/boxd-rex-tailnet), and prints the Tailscale sign-in link
+     to open once
 
 The setup output is shown and also saved to ~/provision.log on the machine.
 
@@ -24,7 +28,12 @@ With --snapshot NAME, the provisioned machine is then saved as the
 snapshot NAME (a new version if it exists), so later machines can start
 from it: boxd machine new --from-snapshot NAME
 The machine is deleted once the snapshot is saved; if provisioning or
-the snapshot fails, it is kept for debugging.
+the snapshot fails, it is kept for debugging. Step 7 is skipped and Rex's
+server state is cleared first, so machines created from the snapshot
+share neither a Rex host identity nor a tailnet device.
+
+With --from-snapshot NAME, the machine starts from that snapshot, which
+was already provisioned, so only step 7 runs.
 
 If vm_name is not given, boxd picks a name. Extra arguments pass
 through to "boxd machine new", for example:
@@ -54,6 +63,7 @@ if [ "$#" -gt 0 ] && [ "${1#-}" = "$1" ]; then
 fi
 
 snapshot_name=""
+from_snapshot=false
 new_args=(machine new --json)
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -65,12 +75,21 @@ while [ "$#" -gt 0 ]; do
       snapshot_name="${1#--snapshot=}"
       shift
       ;;
+    --from-snapshot | --from-snapshot=*)
+      from_snapshot=true
+      new_args+=("$1")
+      shift
+      ;;
     *)
       new_args+=("$1")
       shift
       ;;
   esac
 done
+if [ -n "$snapshot_name" ] && [ "$from_snapshot" = true ]; then
+  echo "error: --snapshot and --from-snapshot can't be combined" >&2
+  exit 1
+fi
 if [ -n "$vm_name" ]; then
   new_args+=("$vm_name")
 fi
@@ -130,6 +149,13 @@ if [ -z "$vm_name" ]; then
   printf '%s\n' "$vm_json" >&2
   exit 1
 fi
+if [ "$from_snapshot" = true ]; then
+  echo "Created $vm_name from a snapshot; putting Rex on the tailnet..."
+  "$(dirname "$0")/boxd-rex-tailnet" "$vm_name"
+  echo "Done: ssh $vm_name.boxd"
+  exit 0
+fi
+
 echo "Created $vm_name; provisioning..."
 if [ -n "$snapshot_name" ]; then
   echo "warning: $vm_name will be deleted automatically after it is saved as snapshot $snapshot_name" >&2
@@ -144,18 +170,27 @@ boxd machine exec "$vm_name" --timeout 3600 -- \
   "f=\$(mktemp) && echo $script_b64 | base64 -d > \"\$f\" && bash \"\$f\" < /dev/null; rc=\$?; rm -f \"\$f\"; exit \$rc"
 
 if [ -n "$snapshot_name" ]; then
+  # Rex keeps its host identity (and any tailnet node) in its state
+  # directory once the server has run; clear it so every machine created
+  # from the snapshot starts its own. rex.socket stays enabled.
+  # shellcheck disable=SC2016 # expands on the machine, not here
+  boxd machine exec "$vm_name" -- \
+    'systemctl --user stop rex.service; rm -rf "$HOME/.local/state/rex"'
+
   echo "Saving $vm_name as snapshot $snapshot_name..."
-  boxd snapshots save "$snapshot_name" --vm "$vm_name"
+  boxd snapshots save "$vm_name" "$snapshot_name"
 
   # The save returns while the new version is still "saving"; wait for it
   # to be ready before deleting the machine. On failure or timeout, exit
   # and leave the machine up for debugging.
-  version=$(boxd snapshots versions "$snapshot_name" --json | jq -r '[.versions[].version] | max')
+  # versions --json is an array of {"version": "v4", "status": ...}
+  version=$(boxd snapshots versions "$snapshot_name" --json |
+    jq -r '[.[].version | ltrimstr("v") | tonumber] | max')
   echo "Waiting for $snapshot_name v$version to be ready..."
   status=""
   for _ in $(seq 1 180); do
     status=$(boxd snapshots versions "$snapshot_name" --json |
-      jq -r --argjson v "$version" '.versions[] | select(.version == $v) | .status') || status=""
+      jq -r --arg v "v$version" '.[] | select(.version == $v) | .status') || status=""
     case "$status" in
       ready) break ;;
       saving | pending | "") sleep 10 ;;
@@ -172,7 +207,8 @@ if [ -n "$snapshot_name" ]; then
 
   echo "Deleting $vm_name..."
   boxd machine remove "$vm_name" -y
-  echo "Done: boxd machine new --from-snapshot $snapshot_name"
+  echo "Done: provision-boxd-vm [vm_name] --from-snapshot $snapshot_name"
 else
+  "$(dirname "$0")/boxd-rex-tailnet" "$vm_name"
   echo "Done: ssh $vm_name.boxd"
 fi
