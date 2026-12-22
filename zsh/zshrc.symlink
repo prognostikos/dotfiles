@@ -91,6 +91,8 @@ fi
 #   eval "$(rbenv init - zsh)"
 # fi
 
+# Don't print direnv's loading/export lines
+export DIRENV_LOG_FORMAT=
 _cached_source direnv-hook direnv direnv hook zsh
 
 # if command -v mise > /dev/null; then
