@@ -21,7 +21,7 @@ vim.opt.smartcase = true
 vim.opt.incsearch = true
 vim.opt.hlsearch = false
 
-vim.opt.signcolumn = 'yes'
+vim.opt.signcolumn = 'auto'
 
 vim.opt.updatetime = 250
 
@@ -315,7 +315,7 @@ vim.api.nvim_create_autocmd({ 'VimEnter', 'WinEnter', 'BufWinEnter' }, {
 
     vim.opt_local.cursorline = true
     vim.opt_local.colorcolumn = '80'
-    vim.opt_local.signcolumn = 'yes'
+    vim.opt_local.signcolumn = 'auto'
     vim.opt_local.number = true
     vim.opt_local.relativenumber = true
   end,
