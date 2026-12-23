@@ -519,7 +519,7 @@ Point your own domain at a machine, or give the whole org a wildcard domain.
 
 ```bash
 boxd machine domain add app.example.com --vm myvm --confirm   # -y also works
-boxd machine domain list                                      # alias: ls
+boxd machine domain list                                      # the active org's; alias: ls
 boxd machine domain remove app.example.com                    # alias: rm
 
 boxd manage domain set preview.mysaas.com --confirm   # org-wide, admin only — covers <machine>.preview.mysaas.com
@@ -692,6 +692,8 @@ Connect an account once and it is available on your machines. OAuth runs as a de
 ```bash
 boxd manage integrations                                    # List integrations + connection status
 boxd manage integrations connect claude                     # Sign in Claude Code on your private machines
+boxd manage integrations connect claude --remote-control    # ...and show them in the Claude apps (Remote Control)
+boxd manage integrations set claude remote-control off      # Turn Claude Code's Remote Control off (or `on`)
 boxd manage integrations connect codex                      # Sign in Codex on your private machines
 boxd manage integrations connect antigravity                # Sign in Antigravity (`agy`) on your private machines
 boxd manage integrations connect git                        # Sign in with GitHub: git and gh work on your machines
@@ -704,13 +706,15 @@ boxd manage integrations disconnect linear --scope billing  # Remove a shared on
 
 `claude`, `codex` and `antigravity` (`agy`) sign your coding agents in once per org: every private machine you have there is then signed in, and boxd keeps the login fresh. `connect codex` shows a one-time code to enter in the browser. `connect claude` and `connect antigravity` ask you to paste back a code shown after authorizing; without a terminal they print the URL, and `--code '<code>'` finishes it. `boxd agent harnesses <vm>` shows whether a machine gets your sign-in (shared and isolated machines never do: give them an API key as a secret). The same works inside a machine with its own `boxd`, for that machine's org.
 
+**Claude Code's Remote Control** is off by default. Turn it on (`connect claude --remote-control`, `set claude remote-control on`, or the Claude Code card in the console) and every private Linux machine of yours in the org shows up in the Claude apps (claude.ai, the desktop app, the mobile app), so you can start Claude Code sessions on it from there. A machine running it doesn't go to sleep on its own: it keeps running until you stop it or turn Remote Control off. Disconnecting Claude turns it off. Delete a machine while it's running (or turn Remote Control off first) so it leaves the Claude apps; a machine deleted while hibernated can stay listed there.
+
 `git` and `github` are two separate integrations. `git` is your GitHub sign-in for `git` and the `gh` CLI on your private machines. `github` is the account that automations and the `run` CLI act as. Connect both if you want both.
 
 Press Tab after `connect` to complete the names (`boxd completions --install` sets that up). `connect` with no name lets you pick from the list.
 
 `connect` opens the URL in your browser (and prints it), then waits until you authorize. The credential is exchanged and stored server-side, so the CLI never sees the OAuth secret. To replace a toolkit connection, disconnect it first.
 
-Integrations are fenced to one org and never cross an org boundary. Your own connection serves your private (unshared) machines and your automations in the active org. A toolkit connected with `--scope <name>` is shared with the whole org, and automations pick it by that name. Git on shared machines comes from the org's GitHub App installation, which an admin installs from the console's Integrations page.
+Integrations are fenced to one org and never cross an org boundary. Your own connection serves your private (unshared) machines and your automations in the active org. A toolkit connected with `--scope <name>` is shared with the whole org, and automations pick it by that name. Git on shared machines comes from the org's GitHub App installation, which an admin installs from the console's Integrations page (`boxd manage integrations connect github-app` opens it).
 
 On a machine, the same toolkit connections are made with `run auth <toolkit>` and listed with `run list`.
 
